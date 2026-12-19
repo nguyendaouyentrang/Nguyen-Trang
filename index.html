@@ -246,6 +246,29 @@
   #app.viewing-patient #sidebar{display:none;}
   #mobile-back{display:none;margin-bottom:14px;}
   #app.viewing-patient #mobile-back{display:inline-block;}
+  .caars-report{margin:14px 0;padding:16px;border:1px solid var(--line);border-radius:12px;background:white;font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;}
+  .caars-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;color:var(--teal-dark);font-size:16px;}
+  .caars-head span{color:var(--teal);font-size:12px;font-weight:600;}
+  .caars-report p{margin:8px 0;color:var(--ink-soft);}
+  .caars-report p.risk-banner{color:var(--red);}
+  .caars-report table{width:100%;border-collapse:collapse;text-align:left;font-size:inherit;}
+  .caars-report thead{color:var(--teal-dark);background:var(--teal-pale);}
+  .caars-report td,.caars-report th{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle;}
+  .caars-report :is(td,th):is(:nth-child(2),:nth-child(3)){text-align:center;}
+  .caars-report small{display:block;color:var(--ink-soft);font-weight:400;font-size:11.5px;margin-top:2px;}
+  .caars-t{display:inline-block;min-width:3em;padding:3px 5px;border-radius:6px;background:var(--paper);color:var(--teal-dark);font-size:14px;}
+  .caars-t.high{background:var(--amber-pale);color:#864700;}
+  .caars-t.very-high{background:var(--red-pale);color:#9f312b;}
+  #caars-raw-preview{color:var(--teal-dark);margin-top:14px;font-size:13px;}
+  @media(max-width:560px){
+    .caars-report{padding:10px 7px;font-size:12px;}
+    .caars-report td,.caars-report th{padding:7px 3px;}
+    .caars-report table{table-layout:fixed;overflow-wrap:anywhere;}
+    .caars-report th:first-child{width:38%;}
+    .caars-report th:last-child{width:26%;}
+    .caars-report table small{display:none;}
+    .caars-t{font-size:13px;min-width:0;width:100%;padding:3px 0;}
+  }
 </style>
 
 <link rel="manifest" href="manifest.webmanifest">
@@ -1038,7 +1061,7 @@ function openAddVisitModal(p, existingEntry){
 /* ---------- Scales tab ---------- */
 function renderScalesTab(p){
   const c = document.getElementById('tab-content');
-  const history = (scaleData[p.id]||[]).slice().sort((a,b)=> new Date(b.date)-new Date(a.date));
+  const history = (scaleData[p.id]||[]).map(h=>caarsHistoryView(h,p)).sort((a,b)=> new Date(b.date)-new Date(a.date));
 
   c.innerHTML = `
     <div class="card">
@@ -1053,7 +1076,7 @@ function renderScalesTab(p){
     </div>
     <div class="card">
       <h3>Lịch sử kết quả / Result History</h3>
-      ${history.length===0 ? '<div style="color:var(--ink-soft);font-size:13px;">Chưa có kết quả thang đo nào.</div>' : renderScoreTable(history)}
+      ${history.length===0 ? '<div style="color:var(--ink-soft);font-size:13px;">Chưa có kết quả thang đo nào.</div>' : '<div style="overflow-x:auto">'+renderScoreTable(history)+'</div>'}
     </div>
     ${renderTrendCards(p.id, history)}
   `;
@@ -1108,17 +1131,14 @@ function renderScoreTable(history){
           </tr>`;
         }
         if(h.scaleKey==='caars'){
-          const hasT = h.tscores && Object.values(h.tscores).some(v=>v!=null);
+          const hasT=caarsHasT(h);
           return `<tr class="score-row" data-id="${h.id}">
-            <td>${esc(h.date)}</td>
-            <td>CAARS-S:S</td>
-            <td>
-              A:${h.rawScores.A} · B:${h.rawScores.B} · C:${h.rawScores.C} · D:${h.rawScores.D} · E:${h.rawScores.E}<br>
-              <strong>Chỉ số không nhất quán</strong> / Inconsistency Index: ${h.inconsistency}${h.inconsistency>=8?' ⚠':''}
+            <td>${esc(h.date)}</td><td>CAARS-S:S</td>
+            <td>Điểm thô · ${CAARS_KEYS.map(k=>k+' '+h.rawScores[k]).join(' · ')}<br>
+              Chỉ số không nhất quán · ${h.inconsistency}${h.inconsistency>=8?' ⚠':''}
             </td>
-            <td>
-              ${h.normLabel ? esc(h.normLabel) : '<strong>Không rõ nhóm chuẩn</strong> / Norm group unknown'}<br>
-              <span style="font-size:11px;color:var(--ink-soft);">${hasT ? '<strong>Đã nhập T-score</strong> / T-score entered' : '<strong>Chưa nhập T-score</strong> / T-score not entered'}</span>
+            <td>${hasT?`<strong>T-score · ${caarsSummary(h)}</strong><br>${h.previewOnly?'Tính khi xem · ':!h.scoreSource?'Nhập tay · ':''}`:'Chưa có T-score · '}
+              ${esc(h.normLabel||'Chưa xác định nhóm chuẩn')}
             </td>
           </tr>`;
         }
@@ -1159,7 +1179,7 @@ function renderTrendCards(pid, history){
       </div>`;
     } else if(key==='caars'){
       const dates = arr.map(a=>a.date);
-      html += `<div class="card"><h3>Xu hướng — CAARS-S:S (điểm thô — chưa có ngưỡng chuẩn hóa để phân vùng mức độ)</h3>
+      html += `<div class="card"><h3>Xu hướng CAARS-S:S · Điểm thô</h3>
         <div class="trend-wrap">${sparkline(arr.map(a=>a.rawScores.A), dates, '#b5473f', 'A — Inattention/Memory')}</div>
         <div class="trend-wrap">${sparkline(arr.map(a=>a.rawScores.B), dates, '#c98a2c', 'B — Hyperactivity/Restlessness')}</div>
         <div class="trend-wrap">${sparkline(arr.map(a=>a.rawScores.C), dates, '#a15b1f', 'C — Impulsivity/Emotional Lability')}</div>
@@ -1324,16 +1344,16 @@ function openScaleModal(p, scaleKey, existingEntry){
 function openCaarsModal(p, scale, existingEntry){
   pendingScaleKey = 'caars';
   pendingScaleAnswers = existingEntry ? {...existingEntry.answers} : {};
-  const today = new Date().toISOString().slice(0,10);
-  const age = ageAt(p.birth, existingEntry ? existingEntry.date : today);
-  const norm = caarsNormGroup(p.gender, age);
-
+  const now=new Date();
+  const today=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  const manual=existingEntry && caarsHasT(existingEntry) && !existingEntry.scoreSource;
   const body = `
     <h2>${existingEntry ? 'Sửa — ' : ''}${scale.name}</h2>
     <div class="modal-sub">${scale.full} — ${esc(p.name)}</div>
     <div class="form-row"><label>Ngày đánh giá</label><input type="date" id="scale-date" value="${existingEntry ? existingEntry.date : today}"></div>
     <div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:6px;">${scale.instructions}</div>
-    <div id="caars-norm-note" style="font-size:12px;color:var(--ink-soft);background:var(--paper);border-radius:8px;padding:8px 12px;margin-bottom:14px;">${esc(norm.label)}</div>
+    <div id="caars-norm-note" style="font-size:12px;color:var(--ink-soft);background:var(--paper);border-radius:8px;padding:8px 12px;margin-bottom:14px;"></div>
+    ${manual?`<div class="risk-banner">T-score đã nhập tay · ${caarsSummary(existingEntry)}. Khi lưu, app sẽ dùng kết quả tính lại và giữ bản điểm cũ để đối chiếu.</div>`:''}
     <div id="scale-items">
       ${scale.items.map((it,idx)=>`
         <div class="sq">
@@ -1343,30 +1363,18 @@ function openCaarsModal(p, scale, existingEntry){
           </div>
         </div>`).join('')}
     </div>
-    <div class="score-preview">
-      <div style="font-size:11px;color:var(--ink-soft);text-transform:uppercase;">Điểm thô (Raw score)</div>
-      <div class="big" id="caars-raw-preview" style="font-size:14px;line-height:1.8;">—</div>
-    </div>
-    <div class="card" style="margin-top:16px;">
-      <h3>Nhập T-score (tra theo manual CAARS-S:S${norm.group ? ', nhóm '+norm.group : ''})</h3>
-      <div style="font-size:11.5px;color:var(--ink-soft);margin-bottom:12px;">T-score không được tự tính (cần bảng chuẩn hóa bản quyền theo tuổi/giới từ manual gốc) — nhập thủ công sau khi tra cứu, hệ thống sẽ tự diễn giải mức độ.</div>
-      <div class="form-2col">
-        ${['A','B','C','D','E'].map(k=>`
-          <div class="form-row">
-            <label>${scale.subscales[k].label}</label>
-            <input type="number" min="0" max="100" id="caars-t-${k}" placeholder="Nhập T-score" value="${existingEntry && existingEntry.tscores && existingEntry.tscores[k]!=null ? existingEntry.tscores[k] : ''}">
-            <div id="caars-t-${k}-interp" style="font-size:11.5px;color:var(--teal-dark);margin-top:4px;font-weight:600;min-height:14px;"></div>
-          </div>
-        `).join('')}
-      </div>
-    </div>
+    <div id="caars-raw-preview" aria-live="polite"></div>
     <div class="modal-actions">
       <button class="btn" id="modal-cancel">Hủy</button>
       <button class="btn btn-primary" id="modal-save">${existingEntry ? 'Lưu thay đổi' : 'Lưu kết quả'}</button>
     </div>
   `;
   openModal(body, true);
-  if(existingEntry) updateCaarsRawPreview(scale);
+  const refresh=()=>updateCaarsRawPreview(scale,p);
+  const dateInput=document.getElementById('scale-date');
+  dateInput.addEventListener('input',refresh);
+  dateInput.addEventListener('change',refresh);
+  refresh();
 
   document.querySelectorAll('#scale-items .sq-opt').forEach(el=>{
     el.addEventListener('click', ()=>{
@@ -1374,45 +1382,49 @@ function openCaarsModal(p, scale, existingEntry){
       pendingScaleAnswers[idx] = Number(el.dataset.v);
       document.querySelectorAll(`.sq-opt[data-idx="${idx}"]`).forEach(o=>o.classList.remove('picked'));
       el.classList.add('picked');
-      updateCaarsRawPreview(scale);
+      refresh();
     });
   });
 
-  ['A','B','C','D','E'].forEach(k=>{
-    const input = document.getElementById('caars-t-'+k);
-    const interp = tscoreInterpret(input.value);
-    document.getElementById('caars-t-'+k+'-interp').textContent = interp ? `T=${input.value} — ${interp}` : '';
-    input.addEventListener('input', (e)=>{
-      const v = e.target.value;
-      const interp2 = tscoreInterpret(v);
-      document.getElementById('caars-t-'+k+'-interp').textContent = interp2 ? `T=${v} — ${interp2}` : '';
-    });
-  });
-
-  document.getElementById('modal-save').addEventListener('click', async ()=>{
-    if(Object.keys(pendingScaleAnswers).length < scale.items.length){
-      toast('Vui lòng trả lời tất cả các mục');
+  document.getElementById('modal-save').addEventListener('click', async event=>{
+    const button=event.currentTarget;
+    const idx=scale.items.findIndex((_,i)=>!caarsValidAnswer(pendingScaleAnswers[i]));
+    if(idx>=0){
+      toast('Vui lòng trả lời câu '+(idx+1));
+      document.querySelectorAll('#scale-items .sq')[idx].scrollIntoView({block:'center'});
       return;
     }
-    const date = document.getElementById('scale-date').value;
-    const result = computeCaarsResult(scale, pendingScaleAnswers, date, p);
-    ['A','B','C','D','E'].forEach(k=>{
-      const v = document.getElementById('caars-t-'+k).value;
-      result.tscores[k] = v==='' ? null : Number(v);
-    });
-    scaleData[p.id] = scaleData[p.id]||[];
-    if(existingEntry){
-      result.id = existingEntry.id;
-      const i = scaleData[p.id].findIndex(x=>x.id===existingEntry.id);
-      if(i>-1) scaleData[p.id][i] = result; else scaleData[p.id].push(result);
-    } else {
-      scaleData[p.id].push(result);
+    const result=computeCaarsResult(scale,pendingScaleAnswers,dateInput.value,p);
+    if(!result || result.ageAtAssessment<0){
+      toast('Vui lòng kiểm tra ngày đánh giá và ngày sinh');
+      dateInput.focus();
+      return;
     }
-    await storageSet('scales_'+p.id, scaleData[p.id]);
+    const next=[...(scaleData[p.id]||[])];
+    if(existingEntry){
+      result.id=existingEntry.id;
+      if(existingEntry.previousManual) result.previousManual=existingEntry.previousManual;
+      if(manual){
+        result.previousManual={tscores:{...existingEntry.tscores},date:existingEntry.date,
+          rawScores:{...existingEntry.rawScores},normGroup:existingEntry.normGroup};
+      }
+      const i=next.findIndex(x=>x.id===result.id && x.scaleKey==='caars');
+      if(i<0){ toast('Không tìm thấy lần đánh giá cần sửa.'); return; }
+      next[i]=result;
+    } else next.push(result);
+    button.disabled=true;
+    try{
+      await storageSet('scales_'+p.id,next);
+    }catch(e){
+      button.disabled=false;
+      toast('Chưa lưu được. Vui lòng kiểm tra bộ nhớ và thử lại.');
+      return;
+    }
+    scaleData[p.id]=next;
     closeModal();
     renderSidebar();
     renderScalesTab(p);
-    toast(existingEntry ? 'Đã lưu thay đổi '+scale.name : 'Đã lưu kết quả '+scale.name);
+    toast(caarsHasT(result)?'Đã lưu điểm thô và T-score CAARS-S:S':'Đã lưu điểm thô · Chưa có T-score');
   });
 }
 
@@ -1610,7 +1622,10 @@ function buildCaarsResultBody(p, scale, entry){
   return `
     <h2>${scale.name}</h2>
     <div class="modal-sub">${scale.full} — ${esc(p.name)} · Ngày: ${esc(entry.date)}</div>
-    <div style="font-size:12px;color:var(--ink-soft);background:var(--paper);border-radius:8px;padding:8px 12px;margin-bottom:14px;">${entry.normLabel ? esc(entry.normLabel) : 'Không rõ nhóm chuẩn'}</div>
+    ${caarsScorePanel(entry)}
+    ${entry.previousManual?`<details style="font-size:13px;margin-bottom:12px"><summary>T-score nhập tay trước đây</summary>
+      ${esc(entry.previousManual.date)} · ${esc(entry.previousManual.normGroup||'Chưa có nhóm chuẩn')} · ${caarsSummary(entry.previousManual)}</details>`:''}
+    <details><summary style="font-weight:600;cursor:pointer;margin-bottom:12px">Xem 26 câu trả lời</summary>
     <div id="scale-items">
       ${scale.items.map((it,idx)=>{
         const val = entry.answers[idx];
@@ -1622,17 +1637,7 @@ function buildCaarsResultBody(p, scale, entry){
         </div>`;
       }).join('')}
     </div>
-    <div class="score-preview">
-      <div style="font-size:11px;color:var(--ink-soft);text-transform:uppercase;">Điểm thô &amp; T-score</div>
-      <div style="font-size:13.5px;color:var(--ink);line-height:2;margin-top:6px;">
-        ${['A','B','C','D','E'].map(k=>{
-          const t = entry.tscores ? entry.tscores[k] : null;
-          const interp = (t!==null && t!==undefined) ? tscoreInterpret(t) : null;
-          return `<div><strong>${scale.subscales[k].label}</strong>: Raw ${entry.rawScores[k]}/${scale.subscales[k].max}${interp ? ` — T=${t} (${bi(interp)})` : ' — <span style="color:var(--ink-soft);"><strong>Chưa nhập T-score</strong> / T-score not entered</span>'}</div>`;
-        }).join('')}
-        <div style="margin-top:6px;"><strong>Chỉ số không nhất quán</strong> / Inconsistency Index: <strong>${entry.inconsistency}</strong> ${entry.inconsistency>=8 ? '<span style="color:var(--red);">(≥ 8 — cần thận trọng khi diễn giải / needs cautious interpretation)</span>' : '(&lt; 8)'}</div>
-      </div>
-    </div>
+    </details>
     <div class="modal-actions">
       <button class="btn" id="modal-cancel">Đóng</button>
       <button class="btn btn-primary" id="modal-edit">Sửa</button>
@@ -1718,28 +1723,191 @@ function computeScaleResult(scale, answers, date){
 }
 
 /* ---------- CAARS-S:S — điểm thô, Inconsistency Index, nhóm chuẩn, diễn giải T-score ---------- */
-function ageAt(birthStr, dateStr){
-  if(!birthStr) return null;
-  const b = new Date(birthStr), d = new Date(dateStr||new Date());
-  if(isNaN(b.getTime())) return null;
-  let age = d.getFullYear() - b.getFullYear();
-  const m = d.getMonth() - b.getMonth();
-  if(m < 0 || (m===0 && d.getDate() < b.getDate())) age--;
-  return age;
+// CAARS-S:S, 26 items. Manual, Figures 2.5–2.6. Each array is indexed by raw score.
+// The last printed row (90) includes the "+" cells. Keep the original raw score.
+const CAARS_NORMS = {
+  M1:{
+    A:[35,37,39,42,45,48,51,54,57,60,63,66,69,72,75,78],
+    B:[29,32,34,37,40,43,46,49,51,54,57,60,63,66,69,72],
+    C:[36,38,40,43,46,49,52,55,58,61,64,67,70,73,76,79],
+    D:[36,38,40,43,46,49,51,54,57,60,62,65,68,71,73,76],
+    E:[30,31,32,34,36,37,39,40,42,44,45,47,48,50,52,53,55,57,58,60,61,63,65,66,68,69,71,73,74,76,77,79,81,82,84,85,87]
+  },
+  M2:{
+    A:[36,40,42,45,49,52,55,59,62,66,69,73,76,79,83,86],
+    B:[33,36,38,41,44,47,50,53,56,59,62,65,68,72,75,78],
+    C:[38,41,42,46,49,52,55,58,62,65,68,71,74,78,81,84],
+    D:[38,41,43,45,48,51,54,56,59,62,64,67,70,73,75,78],
+    E:[33,35,36,38,39,41,43,44,46,48,49,51,53,54,56,58,59,61,63,64,66,68,70,71,73,75,76,78,80,81,83,85,86,88,90,90,90]
+  },
+  M3:{
+    A:[35,38,40,43,46,50,53,56,60,63,66,70,73,77,80,83],
+    B:[35,38,40,43,46,49,53,56,59,62,65,69,72,75,78,82],
+    C:[37,40,42,45,49,52,56,59,63,66,69,73,76,80,83,87],
+    D:[37,39,41,44,47,50,52,55,58,61,64,67,70,72,75,78],
+    E:[34,35,36,38,40,41,43,44,46,48,49,51,53,54,56,57,59,61,62,64,66,67,69,70,72,74,75,77,79,80,82,83,85,87,88,90,90]
+  },
+  M4:{
+    A:[37,40,42,45,49,53,56,60,63,67,70,74,77,81,84,88],
+    B:[37,40,42,45,48,50,53,56,59,62,65,68,71,74,77,80],
+    C:[39,42,44,47,51,54,57,61,64,67,71,74,78,81,84,88],
+    D:[37,40,43,46,50,53,57,60,64,67,71,75,78,82,85,89],
+    E:[34,36,37,39,41,42,44,46,48,49,51,53,55,57,58,60,62,64,65,67,69,71,73,74,76,78,80,81,83,85,87,89,90,90,90,90,90]
+  },
+  F1:{
+    A:[36,39,41,44,47,51,54,57,61,64,67,70,74,77,80,83],
+    B:[33,36,38,41,44,47,50,53,56,59,62,65,68,72,74,78],
+    C:[37,40,42,45,48,51,55,58,61,64,67,70,74,77,80,83],
+    D:[34,37,39,41,44,47,50,52,55,58,61,64,66,69,72,75],
+    E:[32,34,35,36,38,40,42,43,45,47,48,50,52,53,55,57,58,60,62,63,65,67,68,70,72,73,75,77,78,80,82,83,85,87,89,90,90]
+  },
+  F2:{
+    A:[36,39,42,45,49,52,56,59,63,66,70,73,77,80,84,87],
+    B:[34,37,39,42,45,48,51,54,57,60,63,66,69,72,75,78],
+    C:[34,38,40,44,47,51,55,58,62,66,69,73,77,80,84,87],
+    D:[33,36,38,41,44,47,50,53,56,59,62,65,68,71,74,77],
+    E:[31,32,33,35,37,39,41,43,44,46,48,50,52,54,55,57,59,61,63,65,66,68,70,72,74,75,77,79,81,83,85,86,88,90,90,90,90]
+  },
+  F3:{
+    A:[36,39,41,45,49,53,56,60,64,67,71,75,78,82,86,90],
+    B:[37,40,42,45,48,51,54,57,60,63,66,69,72,75,79,82],
+    C:[37,40,43,47,50,54,58,61,65,69,72,76,80,83,87,90],
+    D:[36,38,40,43,45,48,51,53,56,59,62,64,67,70,72,75],
+    E:[33,35,36,38,39,41,43,45,47,49,50,52,54,56,58,59,61,63,65,67,68,70,72,74,76,77,79,81,83,85,87,88,90,90,90,90,90]
+  },
+  F4:{
+    A:[38,40,42,46,49,52,55,58,62,65,68,71,75,78,81,84],
+    B:[36,38,41,45,48,51,54,58,61,64,67,70,74,77,80,83],
+    C:[37,40,43,47,50,54,58,62,66,69,73,77,81,85,88,90],
+    D:[36,39,41,43,46,49,52,55,57,60,63,66,68,71,74,77],
+    E:[33,35,36,38,40,41,43,45,47,49,51,52,54,56,58,60,62,63,65,67,69,71,73,75,76,78,80,82,84,86,87,89,90,90,90,90,90]
+  }
+};
+const CAARS_KEYS = ['A','B','C','D','E'];
+const CAARS_PROFILE = 'CAARS-S:S Fig. 2.6';
+function validCaarsDate(s){
+  if(typeof s!=='string' || !/^\d{4}-\d\d-\d\d$/.test(s) || s.startsWith('0000')) return false;
+  const d = new Date(s+'T00:00:00Z');
+  return Number.isFinite(d.valueOf()) && d.toISOString().slice(0,10)===s;
 }
-
-function caarsNormGroup(gender, age){
-  if(age==null) return {label:'Không rõ tuổi bệnh nhân (chưa có ngày sinh trong hồ sơ) — cần biết tuổi để xác định nhóm chuẩn khi tra T-score.', group:null};
-  if(age<18) return {label:`${age} tuổi — dưới 18, ngoài phạm vi chuẩn hóa người lớn của CAARS-S:S.`, group:null};
-  let bin, bandLabel;
-  if(age<=29){ bin=1; bandLabel='18–29'; }
-  else if(age<=39){ bin=2; bandLabel='30–39'; }
-  else if(age<=49){ bin=3; bandLabel='40–49'; }
-  else { bin=4; bandLabel='≥50'; }
-  const sexLetter = gender==='Nam' ? 'M' : (gender==='Nữ' ? 'F' : null);
-  if(!sexLetter) return {label:`${age} tuổi (nhóm tuổi ${bandLabel}) — chưa rõ giới tính trong hồ sơ, cần chọn cột M hoặc F phù hợp khi tra T-score.`, group:null, bandLabel};
-  const group = sexLetter+bin;
-  return {label:`${gender}, ${age} tuổi → nhóm chuẩn ${group} (${bandLabel}) — dùng nhóm này khi tra bảng T-score trong manual CAARS-S:S.`, group, bandLabel};
+function ageAt(birthStr,dateStr){
+  if(!validCaarsDate(birthStr) || !validCaarsDate(dateStr)) return null;
+  return Number(dateStr.slice(0,4))-Number(birthStr.slice(0,4))-
+    Number(dateStr.slice(5)<birthStr.slice(5));
+}
+function caarsNormGroup(gender,age){
+  if(!Number.isInteger(age)) return {group:null,label:'Cần ngày sinh và ngày đánh giá hợp lệ để tính T-score.'};
+  if(age<0) return {group:null,label:'Ngày đánh giá trước ngày sinh. Vui lòng kiểm tra lại.'};
+  if(age<18) return {group:null,label:age+' tuổi · Dưới 18 tuổi, ngoài phạm vi chuẩn CAARS-S:S. Chỉ hiển thị điểm thô.'};
+  const bin = age<30 ? 1 : age<40 ? 2 : age<50 ? 3 : 4;
+  const bandLabel = ['18–29','30–39','40–49','≥50'][bin-1];
+  const sex = gender==='Nam' ? 'M' : gender==='Nữ' ? 'F' : null;
+  if(!sex) return {group:null,label:age+' tuổi · Chưa có nhóm chuẩn phù hợp. Bảng chỉ có cột Nam và Nữ.'};
+  const group=sex+bin;
+  return {group,bandLabel,label:gender+' · '+age+' tuổi vào ngày đánh giá · Nhóm chuẩn '+group+' ('+bandLabel+' tuổi)'};
+}
+function caarsValidAnswer(v){
+  return Number.isInteger(v) && v>=0 && v<=3;
+}
+function caarsRawScores(scale,answers){
+  if(!scale.items.every((_,i)=>caarsValidAnswer(answers?.[i]))) return null;
+  const scores={};
+  for(const k of CAARS_KEYS){
+    scores[k]=scale.subscales[k].items.reduce((s,i)=>s+answers[i],0);
+  }
+  scores.inconsistency=scale.inconsistencyPairs.reduce((s,[i,j])=>s+Math.abs(answers[i]-answers[j]),0);
+  return scores;
+}
+function caarsTScores(group,raw){
+  const result={};
+  for(const k of CAARS_KEYS){
+    const value=raw[k];
+    result[k]=Number.isInteger(value) ? (CAARS_NORMS[group]?.[k]?.[value] ?? null) : null;
+  }
+  return result;
+}
+function computeCaarsResult(scale,answers,date,p){
+  const scores=caarsRawScores(scale,answers);
+  if(!scores || !validCaarsDate(date)) return null;
+  const {inconsistency,...rawScores}=scores;
+  const age=ageAt(p.birth,date);
+  const norm=caarsNormGroup(p.gender,age);
+  return {
+    scaleKey:'caars', date, answers:{...answers}, rawScores, inconsistency,
+    ageAtAssessment:age, normGroup:norm.group, normLabel:norm.label,
+    tscores:caarsTScores(norm.group,rawScores), scoreSource:CAARS_PROFILE,
+    riskFlag:false, id:Date.now()
+  };
+}
+function caarsHasT(entry){
+  return CAARS_KEYS.some(k=>Number.isFinite(entry.tscores?.[k]));
+}
+// Viewing a record never overwrites saved manual scores or the historical norm group.
+function caarsHistoryView(entry,p){
+  if(entry.scaleKey!=='caars' || caarsHasT(entry)) return entry;
+  const result=computeCaarsResult(SCALES.caars,entry.answers,entry.date,p);
+  if(!result) return entry;
+  if(CAARS_NORMS[entry.normGroup] && entry.normGroup!==result.normGroup){
+    result.normGroup=entry.normGroup;
+    result.normLabel='Nhóm chuẩn đã lưu · '+entry.normGroup;
+    result.ageAtAssessment=entry.ageAtAssessment;
+    result.tscores=caarsTScores(entry.normGroup,result.rawScores);
+  }
+  return {...entry,...result,id:entry.id,previewOnly:caarsHasT(result)};
+}
+function caarsTText(entry,k){
+  const t=entry.tscores?.[k];
+  if(!Number.isFinite(t)) return '—';
+  // The profile prints an exact 90 for F3/A, but uses a pooled top row for the other 90 cells.
+  const pooled=k==='E' || (k==='C' && ['F3','F4'].includes(entry.normGroup));
+  return t===90 && pooled && entry.scoreSource===CAARS_PROFILE ? '90+' : String(t);
+}
+function caarsSummary(entry){
+  return CAARS_KEYS.map(k=>k+' '+caarsTText(entry,k)).join(' · ');
+}
+function caarsScorePanel(entry){
+  const hasT=caarsHasT(entry);
+  const auto=entry.scoreSource===CAARS_PROFILE;
+  const top=auto && CAARS_KEYS.some(k=>caarsTText(entry,k)==='90+');
+  const source=!hasT ? 'Chưa quy đổi T-score' : !auto ? 'T-score đã nhập thủ công' :
+    (entry.previewOnly ? 'T-score tính khi xem · Chưa ghi vào hồ sơ' : 'T-score tự động');
+  return `<section class="caars-report">
+    <div class="caars-head"><strong>Kết quả CAARS-S:S</strong><span>${source}</span></div>
+    <p>${esc(entry.normLabel||'Chưa xác định nhóm chuẩn')}</p>
+    <table aria-label="Điểm CAARS-S:S">
+      <thead><tr><th>Thang thành phần</th><th>Điểm thô</th><th>T-score</th><th>Mức độ</th></tr></thead>
+      <tbody>${CAARS_KEYS.map(k=>{
+        const s=SCALES.caars.subscales[k], t=entry.tscores?.[k];
+        const [en,vi]=s.label.split(' — ');
+        const level=Number.isFinite(t) ? tscoreInterpret(t).split(' / ') : [];
+        return `<tr><th scope="row">${k} · ${esc(vi)}<small lang="en">${esc(en)}</small></th>
+          <td>${entry.rawScores[k]}/${s.max}</td>
+          <td><b class="caars-t ${t>70?'very-high':t>=66?'high':''}">${caarsTText(entry,k)}</b></td>
+          <td>${esc(level[0]||'—')}<small lang="en">${esc(level[1])}</small></td></tr>`;
+      }).join('')}</tbody>
+    </table>
+    <p class="${entry.inconsistency>=8?'risk-banner':''}"><strong>Chỉ số không nhất quán / Inconsistency Index · ${entry.inconsistency}</strong>
+      ${entry.inconsistency>=8 ? ' (≥ 8) — Kiểm tra lại câu trả lời trước khi diễn giải.' : ' (&lt; 8)'}</p>
+    ${top?'<p>90+ là mức trần của bảng chuẩn. Điểm thô được giữ nguyên.</p>':''}
+    ${hasT && auto?'<small>Nguồn quy đổi · CAARS Technical Manual, hình 2.6, CAARS-S:S.</small>':''}
+    <small>Cần kết hợp kết quả với phỏng vấn lâm sàng và các nguồn thông tin khác khi đánh giá ADHD.</small>
+  </section>`;
+}
+function updateCaarsRawPreview(scale,p){
+  const date=document.getElementById('scale-date').value;
+  const missing=scale.items.map((_,i)=>i+1).filter(n=>!caarsValidAnswer(pendingScaleAnswers[n-1]));
+  const norm=caarsNormGroup(p.gender,ageAt(p.birth,date));
+  const note=document.getElementById('caars-norm-note');
+  note.textContent=norm.label;
+  const el=document.getElementById('caars-raw-preview');
+  if(missing.length){
+    el.textContent='Đã trả lời '+(scale.items.length-missing.length)+'/'+scale.items.length+
+      (missing.length<=6 ? ' · Còn thiếu câu '+missing.join(', ') : '');
+    return;
+  }
+  const result=computeCaarsResult(scale,pendingScaleAnswers,date,p);
+  if(!result || result.ageAtAssessment<0){ el.textContent=norm.label; return; }
+  el.innerHTML=caarsScorePanel(result);
 }
 
 function tscoreInterpret(t){
@@ -1754,42 +1922,6 @@ function tscoreInterpret(t){
   if(t>=35) return 'Dưới trung bình / Below average';
   if(t>=30) return 'Thấp / Much below average';
   return 'Rất thấp / Very much below average';
-}
-
-function caarsRawScores(scale, answers){
-  const sum = idxArr => idxArr.reduce((s,i)=> s+(answers[i]||0), 0);
-  const scores = {};
-  ['A','B','C','D','E'].forEach(k=>{ scores[k] = sum(scale.subscales[k].items); });
-  scores.inconsistency = scale.inconsistencyPairs.reduce((s,[i,j])=> s+Math.abs((answers[i]||0)-(answers[j]||0)), 0);
-  return scores;
-}
-
-function computeCaarsResult(scale, answers, date, p){
-  const scores = caarsRawScores(scale, answers);
-  const age = ageAt(p.birth, date);
-  const norm = caarsNormGroup(p.gender, age);
-  return {
-    scaleKey:'caars', date, answers:{...answers},
-    rawScores:{A:scores.A, B:scores.B, C:scores.C, D:scores.D, E:scores.E},
-    inconsistency:scores.inconsistency,
-    ageAtAssessment:age, normGroup:norm.group, normLabel:norm.label,
-    tscores:{A:null,B:null,C:null,D:null,E:null},
-    riskFlag:false, id:Date.now()
-  };
-}
-
-function updateCaarsRawPreview(scale){
-  const answered = Object.keys(pendingScaleAnswers).length;
-  const el = document.getElementById('caars-raw-preview');
-  if(!el) return;
-  if(answered < scale.items.length){
-    el.textContent = `Đã trả lời ${answered}/${scale.items.length}`;
-    return;
-  }
-  const scores = caarsRawScores(scale, pendingScaleAnswers);
-  el.innerHTML = ['A','B','C','D','E'].map(k=>
-    `<div>${scale.subscales[k].label}: <strong>${scores[k]}</strong> / ${scale.subscales[k].max}</div>`
-  ).join('') + `<div style="margin-top:6px;">Inconsistency Index: <strong>${scores.inconsistency}</strong> ${scores.inconsistency>=8 ? '<span style="color:var(--red);">(≥ 8 — cần thận trọng khi diễn giải)</span>' : '(&lt; 8)'}</div>`;
 }
 
 /* =========================================================
