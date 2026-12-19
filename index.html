@@ -269,6 +269,62 @@
     .caars-report table small{display:none;}
     .caars-t{font-size:13px;min-width:0;width:100%;padding:3px 0;}
   }
+  .q-nav{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:15px;}
+  .q-nav button{font:600 13px var(--sans);padding:10px 13px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--teal-dark);cursor:pointer;}
+  .q-nav button[aria-pressed="true"]{background:var(--teal-dark);color:white;border-color:var(--teal-dark);}
+  .med-wrap{max-width:1040px;margin:auto;padding-bottom:32px;line-height:1.45;overflow-wrap:anywhere;}
+  .med-wrap small,.med-sub{display:block;color:var(--ink-soft);font-size:12px;font-weight:400;}
+  .med-info{background:var(--teal-pale);padding:13px 16px;border-radius:9px;margin:12px 0 18px;font-size:13px;}
+  .med-info small{margin-top:5px;}
+  .med-fields{display:grid;grid-template-columns:minmax(175px,1fr) 2fr;gap:12px;}
+  .med-line{display:grid;grid-template-columns:1.25fr 2.1fr 1fr;align-items:center;gap:14px;border-bottom:1px solid var(--line);padding:12px 0;scroll-margin-top:85px;}
+  .med-line strong{font-size:13px;}
+  .med-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;}
+  .med-choices label{position:relative;display:flex;min-width:0;cursor:pointer;}
+  .med-choices input{position:absolute;opacity:0;width:1px;height:1px;}
+  .med-choices span{width:100%;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:7px;border:1px solid var(--line);padding:6px 2px;text-align:center;font-size:12px;line-height:1.25;font-weight:600;}
+  .med-choices small{font-size:10.5px;margin-top:3px;}
+  .med-choices input:checked+span{background:var(--teal-dark);color:#fff;border-color:var(--teal-dark);}
+  .med-choices input:checked+span small{color:#fff;}
+  .med-choices input:focus-visible+span{outline:3px solid var(--amber);outline-offset:1px;}
+  .med-comment{display:block;min-width:0;width:100%;border:1px solid var(--line);border-radius:7px;padding:9px 8px;background:var(--paper);font:13px var(--sans);color:var(--ink);}
+  .med-line.invalid{background:var(--red-pale);}
+  .med-progress{position:sticky;top:0;z-index:2;background:#fff;padding:10px 0;border-bottom:1px solid var(--line);color:var(--teal-dark);font-size:13px;font-weight:600;}
+  .med-progress progress{display:block;width:100%;height:7px;margin-top:5px;accent-color:var(--teal);}
+  .med-block{margin:18px 0;}
+  .med-block summary{cursor:pointer;color:var(--teal-dark);font-weight:600;}
+  .med-list{margin:8px 0 18px;padding:0;list-style:none;}
+  .med-list li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;}
+  .med-note{white-space:pre-wrap;overflow-wrap:anywhere;}
+  .med-freq{display:inline-block;font-weight:600;background:var(--teal-pale);border-radius:6px;color:var(--teal-dark);padding:5px 9px;font-size:13px;}
+  .med-count{font-size:12px;color:var(--ink-soft);margin-top:4px;}
+  @media(max-width:900px){
+    .med-line{grid-template-columns:1fr;gap:9px;padding:14px 0;}
+    .med-fields{grid-template-columns:1fr;gap:0;}
+    .med-comment,.med-wrap .form-row :is(textarea,input){font-size:16px;}
+    .med-choices span{font-size:11.5px;}
+    .med-choices small{font-size:10px;}
+    .med-list li{grid-template-columns:1fr;gap:3px;}
+  }
+  /* Keep the whole questionnaire, including the area below the first screen,
+     inside the white dialog on touch devices. */
+  .modal-overlay-fullscreen{display:block;overscroll-behavior:contain;}
+  .modal-fullscreen{padding-top:0;}
+  .modal-fullscreen:not(.q-editor){padding-top:26px;}
+  .draft-bar{position:sticky;top:0;z-index:6;display:flex;align-items:center;flex-wrap:wrap;gap:6px;
+    padding:9px 0;margin-bottom:14px;background:#fff;border-bottom:1px solid var(--line);}
+  .draft-state{flex:1 1 150px;font-size:12px;font-weight:600;color:var(--teal);line-height:1.4;}
+  .draft-state.failed{color:var(--red);}
+  .draft-bar .btn{font-size:12px;min-height:38px;padding:7px 10px;}
+  .draft-bar .drop-draft{color:var(--red);border-color:transparent;}
+  .q-editor .med-progress{position:static;}
+  .q-editor .med-line,.q-editor .sq,.q-editor .yb-check-row{scroll-margin-top:105px;}
+  .modal-overlay[data-busy] .q-editor{pointer-events:none;}
+  .draft-list{background:var(--teal-pale);}
+  .draft-link{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;background:#fff;
+    text-align:left;border:1px solid var(--line);border-radius:8px;padding:12px;margin-top:6px;cursor:pointer;color:var(--teal-dark);font:600 13px var(--sans);}
+  .draft-link small{display:block;font-weight:400;color:var(--ink-soft);margin-top:4px;}
+  .draft-link b{white-space:nowrap;}
 </style>
 
 <link rel="manifest" href="manifest.webmanifest">
@@ -853,7 +909,193 @@ async function init(){
   }
 }
 
+// One new draft per patient and questionnaire, plus one for each edited visit.
+// Drafts are stored only in the app's existing IndexedDB, outside clinical history.
+const draftsByPatient=new Map();
+const draftKey=(scaleKey,entry)=>JSON.stringify([scaleKey,entry?.id??null]);
+const draftStoreKey=pid=>'questionnaireDrafts_v1_'+pid;
+const copyDraft=data=>JSON.parse(JSON.stringify(data));
+let draftDB=null;
+async function draftConnection(){
+  if(!draftDB){
+    const db=await openIDB();
+    db.onclose=()=>{if(draftDB===db) draftDB=null;};
+    db.onversionchange=()=>{db.close();if(draftDB===db) draftDB=null;};
+    draftDB=db;
+  }
+  return draftDB;
+}
+async function readDrafts(pid){
+  const db=await draftConnection();
+  const records=await new Promise((resolve,reject)=>{
+    const tx=db.transaction(IDB_STORE,'readonly');
+    const request=tx.objectStore(IDB_STORE).get(draftStoreKey(pid));
+    tx.oncomplete=()=>resolve(request.result||{});
+    tx.onabort=()=>reject(tx.error);
+  });
+  draftsByPatient.set(pid,records);
+}
+// Commit the result and remove only its own draft in the same transaction.
+// Read the latest set first to avoid erasing drafts made in another tab.
+async function writeDraft(pid,key,record,history){
+  const db=draftDB||await draftConnection();
+  const records=await new Promise((resolve,reject)=>{
+    const tx=db.transaction(IDB_STORE,'readwrite');
+    const store=tx.objectStore(IDB_STORE);
+    const request=store.get(draftStoreKey(pid));
+    let updates;
+    request.onsuccess=()=>{
+      updates=request.result||{};
+      if(record) updates[key]=record;
+      else delete updates[key];
+      if(Object.keys(updates).length) store.put(updates,draftStoreKey(pid));
+      else store.delete(draftStoreKey(pid));
+      if(history) store.put(history,'scales_'+pid);
+    };
+    tx.oncomplete=()=>resolve(updates);
+    tx.onabort=()=>reject(tx.error||new Error('Không lưu được dữ liệu'));
+  });
+  draftsByPatient.set(pid,records);
+}
+function draftList(p,medOnly){
+  return Object.values(draftsByPatient.get(p.id)||{}).filter(d=>
+    (d.scaleKey===MED_KEY || (!medOnly && Object.hasOwn(SCALES,d.scaleKey))) &&
+    (d.entryId==null || (scaleData[p.id]||[]).some(h=>h.id===d.entryId && h.scaleKey===d.scaleKey))
+  ).sort((a,b)=>b.updated-a.updated);
+}
+function draftCards(list){
+  if(!list.length) return '';
+  return `<section class="card draft-list"><h3>Phiếu đang làm · ${list.length}</h3>
+    ${list.map((d,i)=>`<button class="draft-link" data-draft="${i}"><span>
+      ${d.scaleKey===MED_KEY?'Tác dụng phụ của thuốc':esc(SCALES[d.scaleKey].name)}
+      · ${d.entryId==null?'Phiếu mới':'Đang sửa'} ${esc(d.data.date)}
+      <small>Đã lưu nháp trên thiết bị này · ${new Date(d.updated).toLocaleString('vi-VN')}</small>
+    </span><b>Làm tiếp ›</b></button>`).join('')}
+  </section>`;
+}
+function bindQuestionnaireDraft(p,key,entry,draft,readData){
+  const overlay=document.getElementById('modal-overlay');
+  const panel=overlay.querySelector('.modal');
+  panel.classList.add('q-editor');
+  const bar=document.createElement('div');
+  bar.className='draft-bar';
+  bar.innerHTML=`<span class="draft-state" role="status"></span>
+    <button type="button" class="btn drop-draft" hidden>Bỏ nháp</button>
+    <button type="button" class="btn keep-draft">Đóng</button>`;
+  panel.prepend(bar);
+  const status=bar.querySelector('.draft-state');
+  const drop=bar.querySelector('.drop-draft');
+  const keep=bar.querySelector('.keep-draft');
+  const bottom=overlay.querySelector('#modal-cancel');
+  const slot=draftKey(key,entry);
+  let latest=draft, pending=Promise.resolve(true), busy=false, failed=false;
+  let previous=JSON.stringify(readData());
+  const message=(text,error=false)=>{
+    status.textContent=text;
+    status.classList.toggle('failed',error);
+    drop.hidden=!latest;
+    bottom.textContent=keep.textContent=latest?'Đóng, giữ nháp':'Đóng';
+  };
+  function lock(value){
+    busy=value;
+    overlay.toggleAttribute('data-busy',value);
+    panel.inert=value;
+  }
+  function recordChange(retry=false){
+    if(busy) return;
+    const data=readData();
+    const encoded=JSON.stringify(data);
+    if(!retry && encoded===previous) return;
+    previous=encoded;
+    const snapshot={scaleKey:key,entryId:entry?.id??null,data:JSON.parse(encoded),
+      updated:Date.now(),scroll:overlay.scrollTop};
+    latest=snapshot;
+    message('Đang lưu nháp…');
+    // Start the transaction immediately, including for each text input.
+    pending=writeDraft(p.id,slot,snapshot).then(()=>{
+      if(latest===snapshot){
+        failed=false;
+        message('Đã lưu nháp · '+new Date(snapshot.updated).toLocaleTimeString('vi-VN'));
+      }
+      return true;
+    }).catch(()=>{
+      if(latest===snapshot){
+        failed=true;
+        message('Chưa lưu được nháp. Hãy giữ phiếu mở và kiểm tra bộ nhớ.',true);
+      }
+      return false;
+    });
+  }
+  async function leave(discard){
+    if(busy) return;
+    if(discard && !confirm('Bỏ bản nháp này? Các câu trả lời chưa lưu thành kết quả sẽ bị xóa. Kết quả đã lưu trước đây vẫn được giữ.')) return;
+    if(!discard) recordChange(failed);
+    lock(true);
+    const ok=await pending;
+    if(discard){
+      try{await writeDraft(p.id,slot,null);}
+      catch(e){lock(false);message('Không thể xóa nháp. Hãy thử lại.',true);return;}
+    } else if(!ok){
+      lock(false);
+      return;
+    }
+    closeModal();
+    renderScalesTab(p,key===MED_KEY);
+    if(latest) toast(discard?'Đã bỏ bản nháp':'Đã giữ bản nháp trong mục Phiếu đang làm');
+  }
+  overlay.finishQuestionnaire=async(history)=>{
+    if(busy) return false;
+    recordChange();
+    lock(true);
+    await pending;
+    try{
+      await writeDraft(p.id,slot,null,history);
+      scaleData[p.id]=history;
+      closeModal();
+      return true;
+    }catch(e){
+      lock(false);
+      message('Chưa lưu được kết quả. Vui lòng thử lại.',true);
+      return false;
+    }
+  };
+  overlay.addEventListener('input',()=>recordChange());
+  overlay.addEventListener('change',()=>recordChange());
+  overlay.addEventListener('click',e=>{
+    if(e.target.closest('.sq-opt,.yb-opt')) recordChange();
+  });
+  bottom.onclick=keep.onclick=()=>leave(false);
+  drop.onclick=()=>leave(true);
+  overlay.captureDraft=()=>recordChange(failed);
+  message(draft?'Đã mở lại bản nháp':'Tự lưu nháp trên thiết bị này');
+  if(draft?.scroll>0) requestAnimationFrame(()=>{if(overlay.isConnected) overlay.scrollTop=draft.scroll;});
+}
+function captureQuestionnaire(){
+  document.getElementById('modal-overlay')?.captureDraft?.();
+}
+window.addEventListener('pagehide',captureQuestionnaire);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden) captureQuestionnaire();
+});
+async function finishQuestionnaire(p,record,existingEntry){
+  const next=[...(scaleData[p.id]||[])];
+  if(existingEntry){
+    const i=next.findIndex(x=>x.id===existingEntry.id && x.scaleKey===record.scaleKey);
+    if(i<0){toast('Không tìm thấy lần đánh giá cần sửa.');return false;}
+    record.id=existingEntry.id;
+    next[i]=record;
+  }else next.push(record);
+  const overlay=document.getElementById('modal-overlay');
+  if(!await overlay.finishQuestionnaire(next)) return false;
+  renderSidebar();
+  renderScalesTab(p,record.scaleKey===MED_KEY);
+  return true;
+}
+
 async function loadPatientExtras(pid){
+  try{await readDrafts(pid);}catch(e){
+    toast('Không đọc được bản nháp. Hãy kiểm tra bộ nhớ trình duyệt.');
+  }
   if(!(pid in timelines)){
     timelines[pid] = (await storageGet('timeline_'+pid)) || [];
   }
@@ -1059,27 +1301,218 @@ function openAddVisitModal(p, existingEntry){
 }
 
 /* ---------- Scales tab ---------- */
-function renderScalesTab(p){
+// Adapted from CADDRA Patient ADHD Medication Form, page 2.
+// Frequencies are categories. Never sum them or apply a severity threshold.
+const MED_KEY='medSideEffects';
+const MED_FREQ=[
+  ['Không có','Not at all'],['Thỉnh thoảng','Sometimes'],
+  ['Thường xuyên','Often'],['Luôn luôn','All the time']
+];
+const MED_ITEMS=[
+  ['Giảm cảm giác thèm ăn','Appetite reduction'],
+  ['Sụt cân','Weight loss'],
+  ['Tăng cân','Weight gain'],
+  ['Đau bụng','Stomach aches'],
+  ['Buồn nôn','Nausea'],
+  ['Nôn','Vomiting'],
+  ['Tiêu chảy','Diarrhea'],
+  ['Khô da, khô mắt hoặc khô miệng','Dryness (skin, eyes or mouth)'],
+  ['Khát nước','Thirst'],
+  ['Đau họng','Sore throat'],
+  ['Khó ngủ','Sleep difficulties'],
+  ['Tic (cử động hoặc phát âm không chủ ý)','Tics'],
+  ['Đau đầu','Headache'],
+  ['Căng cơ','Muscular tensions'],
+  ['Mệt mỏi','Fatigue'],
+  ['Chóng mặt','Dizziness'],
+  ['Đổ mồ hôi','Sweating'],
+  ['Kích động hoặc dễ bị kích thích','Agitation / excitability'],
+  ['Dễ cáu gắt','Irritability'],
+  ['Khí sắc thay đổi thất thường','Mood instability'],
+  ['Tập trung quá mức, cảm giác đờ đẫn như “người máy”','Overfocus (“zombie effect”)'],
+  ['Buồn bã','Sadness'],
+  ['Hồi hộp, đánh trống ngực','Heart palpitations'],
+  ['Huyết áp thay đổi đáng kể (tăng hoặc giảm)','Blood pressure changes (significantly lower or higher)'],
+  ['Đi tiểu nhiều lần','Frequent urination'],
+  ['Rối loạn chức năng tình dục','Sexual dysfunction'],
+  ['Cảm thấy tệ hơn hoặc khác thường khi thuốc hết tác dụng (hiện tượng dội ngược)','Feeling worse or different when the medication wears off (rebound)'],
+  ['Khác','Other']
+];
+const MED_OTHER=MED_ITEMS.length-1;
+function medValid(value){return Number.isInteger(value) && value>=0 && value<MED_FREQ.length;}
+function medStats(entry){
+  const groups=MED_FREQ.map(()=>[]);
+  MED_ITEMS.forEach((_,i)=>{
+    const value=entry.answers[i];
+    if(medValid(value)) groups[value].push(i);
+  });
+  const count=groups[1].length+groups[2].length+groups[3].length;
+  return {groups,count};
+}
+function medLabel(i){
+  return `<strong>${MED_ITEMS[i][0]}</strong><small lang="en">${MED_ITEMS[i][1]}</small>`;
+}
+function medSummary(entry){
+  const {groups,count}=medStats(entry);
+  if(!count) return 'Không ghi nhận tác dụng phụ';
+  return [3,2,1].filter(v=>groups[v].length).map(v=>MED_FREQ[v][0]+' · '+groups[v].length).join(' / ');
+}
+function medHistoryRow(entry){
+  const {count}=medStats(entry);
+  return `<tr class="score-row" data-id="${entry.id}">
+    <td>${esc(entry.date)}</td><td>Tác dụng phụ của thuốc<span class="med-sub">CADDRA</span></td>
+    <td>${count} mục có ghi nhận${entry.medication?`<div class="med-count med-note">${esc(entry.medication)}</div>`:''}</td>
+    <td>${medSummary(entry)}${entry.discuss?'<div class="med-count">Có nội dung cần trao đổi</div>':''}</td>
+  </tr>`;
+}
+function medFormRow(i,entry){
+  const other=i===MED_OTHER;
+  const comment=entry?.comments?.[i]||'';
+  return `<div class="med-line" id="med-row-${i}">
+    <div id="med-label-${i}">${i+1}. ${medLabel(i)}${other?'<small>Không bắt buộc / Optional</small>':''}</div>
+    <div class="med-choices" role="radiogroup" aria-labelledby="med-label-${i}" aria-required="${!other}">
+      ${MED_FREQ.map(([vi,en],v)=>`<label>
+        <input type="radio" name="med-${i}" value="${v}" ${entry?.answers?.[i]===v?'checked':''}>
+        <span>${vi}<small lang="en">${en}</small></span></label>`).join('')}
+    </div>
+    <input class="med-comment" type="text" id="med-comment-${i}" aria-label="${other?'Mô tả tác dụng phụ khác':'Ghi chú · '+MED_ITEMS[i][0]}"
+      placeholder="${other?'Mô tả / Specify':'Ghi chú / Comments'}" value="${escAttr(comment)}">
+  </div>`;
+}
+function medValidation(data){
+  if(!data.date) return {id:'med-date',msg:'Vui lòng chọn ngày đánh giá.'};
+  for(let i=0;i<MED_OTHER;i++){
+    if(!medValid(data.answers[i])) return {i,msg:'Vui lòng chọn tần suất cho mục '+(i+1)+'.'};
+  }
+  const other=data.answers[MED_OTHER];
+  if(data.comments[MED_OTHER] && !medValid(other)) return {i:MED_OTHER,msg:'Vui lòng chọn tần suất cho mục Khác.'};
+  if(other>0 && !data.comments[MED_OTHER]) return {i:MED_OTHER,id:'med-comment-'+MED_OTHER,msg:'Vui lòng mô tả tác dụng phụ khác.'};
+  return null;
+}
+function openMedModal(p,entry,draft){
+  const input=draft?.data||entry;
+  const now=new Date();
+  const today=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  openModal(`<form class="med-wrap" id="med-form" novalidate autocomplete="off">
+    <h2>${entry?'Sửa · ':''}Tác dụng phụ của thuốc</h2>
+    <div class="modal-sub">Medication Side Effects · CADDRA · ${esc(p.name)}</div>
+    <div class="med-fields">
+      <div class="form-row"><label for="med-date">Ngày đánh giá / Date</label>
+        <input type="date" id="med-date" required value="${escAttr(input?.date??today)}"></div>
+      <div class="form-row"><label for="med-name">Thuốc đang dùng và liều / Current medications and doses</label>
+        <input type="text" id="med-name" placeholder="Không bắt buộc / Optional" value="${escAttr(input?.medication||'')}"></div>
+    </div>
+    <div class="med-info">Từ lần khám gần nhất đến nay, khi dùng thuốc hiện tại, anh/chị gặp các tác dụng phụ dưới đây với tần suất nào? Chọn một mức cho mỗi dòng. <strong>Hãy liên hệ với bác sĩ nếu tác dụng phụ đáng kể.</strong>
+      <small lang="en">Please select how often you have experienced each side effect with your current treatment since your last medical appointment. Contact your physician if side effects are significant.</small>
+    </div>
+    <div class="med-progress"><div id="med-status" aria-live="polite"></div><progress id="med-bar" max="${MED_OTHER}" value="0" aria-label="Tiến độ trả lời"></progress></div>
+    ${MED_ITEMS.map((_,i)=>medFormRow(i,input)).join('')}
+    <div class="form-row med-block"><label for="med-discuss">Nội dung cần trao đổi khi tái khám / Items to discuss at the next medical appointment</label>
+      <textarea id="med-discuss" rows="3">${esc(input?.discuss||'')}</textarea></div>
+    <small>Phỏng theo CADDRA Patient ADHD Medication Form, trang 2.</small>
+    <div class="modal-actions"><button type="button" class="btn" id="modal-cancel">Hủy</button>
+      <button type="submit" class="btn btn-primary" id="modal-save">${entry?'Lưu thay đổi':'Lưu kết quả'}</button></div>
+  </form>`,true);
+  const form=document.getElementById('med-form');
+  const field=id=>form.querySelector('#med-'+id);
+  function read(){
+    const answers={}, comments={};
+    MED_ITEMS.forEach((_,i)=>{
+      const input=form.querySelector('input[name="med-'+i+'"]:checked');
+      if(input) answers[i]=Number(input.value);
+      const comment=field('comment-'+i).value.trim();
+      if(comment) comments[i]=comment;
+    });
+    return {scaleKey:MED_KEY,date:field('date').value,medication:field('name').value.trim(),
+      discuss:field('discuss').value.trim(),answers,comments};
+  }
+  function refresh(){
+    const data=read();
+    const answered=MED_ITEMS.slice(0,MED_OTHER).filter((_,i)=>medValid(data.answers[i])).length;
+    field('bar').value=answered;
+    field('status').textContent='Đã trả lời '+answered+'/'+MED_OTHER+' · '+medStats(data).count+' mục có ghi nhận';
+    form.querySelectorAll('.invalid').forEach(el=>el.classList.remove('invalid'));
+  }
+  bindQuestionnaireDraft(p,MED_KEY,entry,draft,read);
+  form.addEventListener('change',refresh);
+  refresh();
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();
+    const button=form.querySelector('#modal-save');
+    if(button.disabled) return;
+    const data=read();
+    const issue=medValidation(data);
+    if(issue){
+      const row=issue.i==null?null:field('row-'+issue.i);
+      if(row) row.classList.add('invalid');
+      const target=issue.id?form.querySelector('#'+issue.id):row.querySelector('input[type=radio]');
+      target.focus({preventScroll:true});
+      (row||target).scrollIntoView({block:'center'});
+      toast(issue.msg);
+      return;
+    }
+    const record={...data,id:entry?.id??Date.now(),riskFlag:false};
+    if(!await finishQuestionnaire(p,record,entry)) return;
+    toast('Đã lưu phiếu theo dõi tác dụng phụ.');
+  });
+}
+function buildMedResultBody(p,entry){
+  const {groups,count}=medStats(entry);
+  const list=v=>`<ul class="med-list">${groups[v].map(i=>`<li><div>${medLabel(i)}</div>
+    <div class="med-note">${esc(entry.comments?.[i]||'')}</div></li>`).join('')}</ul>`;
+  return `<div class="med-wrap">
+    <h2>Tác dụng phụ của thuốc</h2>
+    <div class="modal-sub">Medication Side Effects · CADDRA · ${esc(p.name)} · ${esc(entry.date)}</div>
+    ${entry.medication?`<div class="med-note"><strong>Thuốc đang dùng / Medications</strong><br>${esc(entry.medication)}</div>`:''}
+    <div class="med-info"><strong>${count?count+' mục có ghi nhận':'Không ghi nhận tác dụng phụ'}</strong>
+      <small>Phiếu ghi nhận tần suất kể từ lần khám gần nhất.</small></div>
+    ${[3,2,1].filter(v=>groups[v].length).map(v=>`<div class="med-freq">${MED_FREQ[v].join(' / ')} · ${groups[v].length}</div>${list(v)}`).join('')}
+    ${groups[0].length?`<details class="med-block"><summary>Không có / Not at all · ${groups[0].length}</summary>${list(0)}</details>`:''}
+    ${entry.discuss?`<div class="med-info"><strong>Nội dung cần trao đổi khi tái khám / Items to discuss</strong><div class="med-note">${esc(entry.discuss)}</div></div>`:''}
+    <div class="modal-actions"><button class="btn" id="modal-cancel">Đóng</button><button class="btn btn-primary" id="modal-edit">Sửa</button></div>
+  </div>`;
+}
+
+function renderScalesTab(p,medOnly=false){
+  const drafts=draftList(p,medOnly);
   const c = document.getElementById('tab-content');
-  const history = (scaleData[p.id]||[]).map(h=>caarsHistoryView(h,p)).sort((a,b)=> new Date(b.date)-new Date(a.date));
+  const history = (scaleData[p.id]||[]).filter(h=>!medOnly || h.scaleKey===MED_KEY).map(h=>caarsHistoryView(h,p)).sort((a,b)=> new Date(b.date)-new Date(a.date));
 
   c.innerHTML = `
+    <nav class="q-nav" aria-label="Bảng câu hỏi">
+      <button type="button" aria-pressed="${!medOnly}" id="q-all">Tất cả thang đo</button>
+      <button type="button" aria-pressed="${medOnly}" id="q-med">Tác dụng phụ của thuốc / Medication Side Effects</button>
+    </nav>
+    ${draftCards(drafts)}
     <div class="card">
-      <h3>Làm thang đo mới</h3>
+      <h3>${medOnly?'CADDRA · Theo dõi tác dụng phụ của thuốc':'Làm thang đo mới'}</h3>
+      ${medOnly?`<p class="med-sub">Ghi nhận tần suất của 27 tác dụng phụ và các triệu chứng khác kể từ lần khám gần nhất.</p>
+        <button class="btn btn-primary" id="med-create">+ Tạo phiếu mới / New questionnaire</button>`:`
       <div class="scale-grid">
         ${Object.values(SCALES).map(s=>`
           <button class="scale-btn" data-key="${s.key}">
             <div class="sname">${s.name}</div>
             <div class="sfull">${s.full}</div>
           </button>`).join('')}
-      </div>
+        <button class="scale-btn" data-key="${MED_KEY}"><div class="sname">Tác dụng phụ của thuốc</div>
+          <div class="sfull">Medication Side Effects · CADDRA</div></button>
+      </div>`}
     </div>
     <div class="card">
-      <h3>Lịch sử kết quả / Result History</h3>
-      ${history.length===0 ? '<div style="color:var(--ink-soft);font-size:13px;">Chưa có kết quả thang đo nào.</div>' : '<div style="overflow-x:auto">'+renderScoreTable(history)+'</div>'}
+      <h3>${medOnly?'Lịch sử theo dõi tác dụng phụ':'Lịch sử kết quả / Result History'}</h3>
+      ${history.length===0 ? '<div style="color:var(--ink-soft);font-size:13px;">Chưa có kết quả thang đo nào.</div>' : '<div style="overflow-x:auto">'+renderScoreTable(history,medOnly)+'</div>'}
     </div>
     ${renderTrendCards(p.id, history)}
   `;
+  c.querySelector('#q-all').onclick=()=>renderScalesTab(p);
+  c.querySelector('#q-med').onclick=()=>renderScalesTab(p,true);
+  c.querySelectorAll('.draft-link').forEach(button=>button.onclick=()=>{
+    const d=drafts[Number(button.dataset.draft)];
+    const entry=d.entryId==null ? null : (scaleData[p.id]||[]).find(h=>h.scaleKey===d.scaleKey && h.id===d.entryId);
+    if(d.entryId!=null && !entry){toast('Không tìm thấy lần đánh giá cần sửa.');return;}
+    openScaleModal(p,d.scaleKey,entry);
+  });
+  if(medOnly) c.querySelector('#med-create').onclick=()=>openScaleModal(p,MED_KEY);
   c.querySelectorAll('.scale-btn').forEach(b=>b.addEventListener('click', ()=>openScaleModal(p, b.dataset.key)));
   c.querySelectorAll('.score-row').forEach(tr=>tr.addEventListener('click', ()=>{
     const entry = history.find(h=>h.id === Number(tr.dataset.id));
@@ -1101,11 +1534,12 @@ function dassScoreHtml(result){
   </div>`;
 }
 
-function renderScoreTable(history){
+function renderScoreTable(history,medOnly=false){
   return `<table class="score-table">
-    <thead><tr><th><strong>Ngày</strong> / Date</th><th><strong>Thang đo</strong> / Scale</th><th><strong>Điểm</strong> / Score</th><th><strong>Mức độ</strong> / Level</th></tr></thead>
+    <thead><tr><th><strong>Ngày</strong> / Date</th><th><strong>Thang đo</strong> / Scale</th><th>${medOnly?'Ghi nhận và thuốc đang dùng':'Điểm / Ghi nhận'}</th><th>${medOnly?'Tần suất / Frequency':'Mức độ / Tần suất'}</th></tr></thead>
     <tbody>
       ${history.map(h=>{
+        if(h.scaleKey===MED_KEY) return medHistoryRow(h);
         if(h.scaleKey==='dass21'){
           return `<tr class="score-row" data-id="${h.id}">
             <td>${esc(h.date)}</td>
@@ -1156,6 +1590,7 @@ function renderScoreTable(history){
 function renderTrendCards(pid, history){
   const byKey = {};
   history.forEach(h=>{
+    if(h.scaleKey===MED_KEY) return;
     byKey[h.scaleKey] = byKey[h.scaleKey]||[];
     byKey[h.scaleKey].push(h);
   });
@@ -1275,23 +1710,26 @@ function dassTrendChart(arr, subKey, label, abbr, thresholds, color){
 
 /* ---------- Scale-taking modal ---------- */
 function openScaleModal(p, scaleKey, existingEntry){
+  if(document.getElementById('modal-overlay')) return;
+  const draft=draftsByPatient.get(p.id)?.[draftKey(scaleKey,existingEntry)];
+  if(scaleKey===MED_KEY) return openMedModal(p,existingEntry,draft);
   const scale = SCALES[scaleKey];
-  if(scale.type==='ybocs2'){ openYbocs2Modal(p, scale, existingEntry); return; }
-  if(scale.type==='caars'){ openCaarsModal(p, scale, existingEntry); return; }
+  if(scale.type==='ybocs2'){ openYbocs2Modal(p, scale, existingEntry, draft); return; }
+  if(scale.type==='caars'){ openCaarsModal(p, scale, existingEntry, draft); return; }
   pendingScaleKey = scaleKey;
-  pendingScaleAnswers = existingEntry ? {...existingEntry.answers} : {};
+  pendingScaleAnswers = {...(draft?.data.answers ?? existingEntry?.answers ?? {})};
 
   const body = `
     <h2>${existingEntry ? 'Sửa — ' : ''}${scale.name}</h2>
     <div class="modal-sub">${scale.full} — ${esc(p.name)}</div>
-    <div class="form-row"><label>Ngày đánh giá</label><input type="date" id="scale-date" value="${existingEntry ? existingEntry.date : new Date().toISOString().slice(0,10)}"></div>
+    <div class="form-row"><label>Ngày đánh giá</label><input type="date" id="scale-date" value="${escAttr(draft?.data.date ?? existingEntry?.date ?? new Date().toISOString().slice(0,10))}"></div>
     <div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:14px;">${scale.instructions}</div>
     <div id="scale-items">
       ${scale.items.map((it,idx)=>`
         <div class="sq">
           <div class="sq-text">${it.t}${it.risk?' <span style="color:var(--red);">⚠</span>':''}</div>
           <div class="sq-options" data-idx="${idx}">
-            ${it.opts.map(o=>`<div class="sq-opt${existingEntry && existingEntry.answers[idx]===o.v?' picked':''}" data-idx="${idx}" data-v="${o.v}">${o.v} — ${o.l}</div>`).join('')}
+            ${it.opts.map(o=>`<div class="sq-opt${pendingScaleAnswers[idx]===o.v?' picked':''}" data-idx="${idx}" data-v="${o.v}">${o.v} — ${o.l}</div>`).join('')}
           </div>
         </div>`).join('')}
     </div>
@@ -1306,7 +1744,10 @@ function openScaleModal(p, scaleKey, existingEntry){
     </div>
   `;
   openModal(body, true);
-  if(existingEntry) updateScorePreview(scale);
+  bindQuestionnaireDraft(p,scaleKey,existingEntry,draft,()=>({
+    date:document.getElementById('scale-date').value,answers:pendingScaleAnswers
+  }));
+  if(existingEntry || draft) updateScorePreview(scale);
 
   document.querySelectorAll('#scale-items .sq-opt').forEach(el=>{
     el.addEventListener('click', ()=>{
@@ -1325,32 +1766,22 @@ function openScaleModal(p, scaleKey, existingEntry){
     }
     const date = document.getElementById('scale-date').value;
     const result = computeScaleResult(scale, pendingScaleAnswers, date);
-    scaleData[p.id] = scaleData[p.id]||[];
-    if(existingEntry){
-      result.id = existingEntry.id;
-      const i = scaleData[p.id].findIndex(x=>x.id===existingEntry.id);
-      if(i>-1) scaleData[p.id][i] = result; else scaleData[p.id].push(result);
-    } else {
-      scaleData[p.id].push(result);
-    }
-    await storageSet('scales_'+p.id, scaleData[p.id]);
-    closeModal();
-    renderSidebar();
-    renderScalesTab(p);
+    if(!date){toast('Vui lòng chọn ngày đánh giá.');return;}
+    if(!await finishQuestionnaire(p,result,existingEntry)) return;
     toast(existingEntry ? 'Đã lưu thay đổi '+scale.name : 'Đã lưu kết quả '+scale.name);
   });
 }
 
-function openCaarsModal(p, scale, existingEntry){
+function openCaarsModal(p, scale, existingEntry, draft){
   pendingScaleKey = 'caars';
-  pendingScaleAnswers = existingEntry ? {...existingEntry.answers} : {};
+  pendingScaleAnswers = {...(draft?.data.answers ?? existingEntry?.answers ?? {})};
   const now=new Date();
   const today=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
   const manual=existingEntry && caarsHasT(existingEntry) && !existingEntry.scoreSource;
   const body = `
     <h2>${existingEntry ? 'Sửa — ' : ''}${scale.name}</h2>
     <div class="modal-sub">${scale.full} — ${esc(p.name)}</div>
-    <div class="form-row"><label>Ngày đánh giá</label><input type="date" id="scale-date" value="${existingEntry ? existingEntry.date : today}"></div>
+    <div class="form-row"><label>Ngày đánh giá</label><input type="date" id="scale-date" value="${escAttr(draft?.data.date ?? existingEntry?.date ?? today)}"></div>
     <div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:6px;">${scale.instructions}</div>
     <div id="caars-norm-note" style="font-size:12px;color:var(--ink-soft);background:var(--paper);border-radius:8px;padding:8px 12px;margin-bottom:14px;"></div>
     ${manual?`<div class="risk-banner">T-score đã nhập tay · ${caarsSummary(existingEntry)}. Khi lưu, app sẽ dùng kết quả tính lại và giữ bản điểm cũ để đối chiếu.</div>`:''}
@@ -1359,7 +1790,7 @@ function openCaarsModal(p, scale, existingEntry){
         <div class="sq">
           <div class="sq-text">${it.t}</div>
           <div class="sq-options" data-idx="${idx}">
-            ${it.opts.map(o=>`<div class="sq-opt${existingEntry && existingEntry.answers[idx]===o.v?' picked':''}" data-idx="${idx}" data-v="${o.v}">${o.v} — ${o.l}</div>`).join('')}
+            ${it.opts.map(o=>`<div class="sq-opt${pendingScaleAnswers[idx]===o.v?' picked':''}" data-idx="${idx}" data-v="${o.v}">${o.v} — ${o.l}</div>`).join('')}
           </div>
         </div>`).join('')}
     </div>
@@ -1372,6 +1803,9 @@ function openCaarsModal(p, scale, existingEntry){
   openModal(body, true);
   const refresh=()=>updateCaarsRawPreview(scale,p);
   const dateInput=document.getElementById('scale-date');
+  bindQuestionnaireDraft(p,'caars',existingEntry,draft,()=>({
+    date:dateInput.value,answers:pendingScaleAnswers
+  }));
   dateInput.addEventListener('input',refresh);
   dateInput.addEventListener('change',refresh);
   refresh();
@@ -1387,7 +1821,6 @@ function openCaarsModal(p, scale, existingEntry){
   });
 
   document.getElementById('modal-save').addEventListener('click', async event=>{
-    const button=event.currentTarget;
     const idx=scale.items.findIndex((_,i)=>!caarsValidAnswer(pendingScaleAnswers[i]));
     if(idx>=0){
       toast('Vui lòng trả lời câu '+(idx+1));
@@ -1400,7 +1833,6 @@ function openCaarsModal(p, scale, existingEntry){
       dateInput.focus();
       return;
     }
-    const next=[...(scaleData[p.id]||[])];
     if(existingEntry){
       result.id=existingEntry.id;
       if(existingEntry.previousManual) result.previousManual=existingEntry.previousManual;
@@ -1408,31 +1840,19 @@ function openCaarsModal(p, scale, existingEntry){
         result.previousManual={tscores:{...existingEntry.tscores},date:existingEntry.date,
           rawScores:{...existingEntry.rawScores},normGroup:existingEntry.normGroup};
       }
-      const i=next.findIndex(x=>x.id===result.id && x.scaleKey==='caars');
-      if(i<0){ toast('Không tìm thấy lần đánh giá cần sửa.'); return; }
-      next[i]=result;
-    } else next.push(result);
-    button.disabled=true;
-    try{
-      await storageSet('scales_'+p.id,next);
-    }catch(e){
-      button.disabled=false;
-      toast('Chưa lưu được. Vui lòng kiểm tra bộ nhớ và thử lại.');
-      return;
     }
-    scaleData[p.id]=next;
-    closeModal();
-    renderSidebar();
-    renderScalesTab(p);
+    if(!await finishQuestionnaire(p,result,existingEntry)) return;
     toast(caarsHasT(result)?'Đã lưu điểm thô và T-score CAARS-S:S':'Đã lưu điểm thô · Chưa có T-score');
   });
 }
 
 let pendingYbocs = {A:{}, B:{}, C:{}, D:{}};
 
-function openYbocs2Modal(p, scale, existingEntry){
+function openYbocs2Modal(p, scale, existingEntry, draft){
   pendingScaleKey = 'ybocs2';
-  if(existingEntry){
+  if(draft){
+    pendingYbocs=copyDraft(draft.data.parts);
+  }else if(existingEntry){
     const A={}, C={};
     scale.partA.forEach((t,idx)=>{ A[idx] = existingEntry.checkedObsessions.includes(idx) ? 1 : 0; });
     scale.partC.forEach((t,idx)=>{ C[idx] = existingEntry.checkedCompulsions.includes(idx) ? 1 : 0; });
@@ -1473,7 +1893,7 @@ function openYbocs2Modal(p, scale, existingEntry){
   const body = `
     <h2>${existingEntry ? 'Sửa — ' : ''}${scale.name}</h2>
     <div class="modal-sub">${scale.full} — ${esc(p.name)}</div>
-    <div class="form-row"><label>Ngày đánh giá</label><input type="date" id="scale-date" value="${existingEntry ? existingEntry.date : new Date().toISOString().slice(0,10)}"></div>
+    <div class="form-row"><label>Ngày đánh giá</label><input type="date" id="scale-date" value="${escAttr(draft?.data.date ?? existingEntry?.date ?? new Date().toISOString().slice(0,10))}"></div>
     ${checklistBlock(scale.partA, 'A', scale.partAInstructions, 'Phần A — Các ám ảnh (Obsessions) · 30 ngày qua')}
     ${severityBlock(scale.partB, 'B', scale.partBInstructions, 'Phần B — Mức độ ám ảnh')}
     ${checklistBlock(scale.partC, 'C', scale.partCInstructions, 'Phần C — Các hành vi cưỡng chế (Compulsions) · 30 ngày qua')}
@@ -1488,7 +1908,10 @@ function openYbocs2Modal(p, scale, existingEntry){
     </div>
   `;
   openModal(body, true);
-  if(existingEntry) updateYbocsPreview(scale);
+  bindQuestionnaireDraft(p,'ybocs2',existingEntry,draft,()=>({
+    date:document.getElementById('scale-date').value,parts:pendingYbocs
+  }));
+  if(existingEntry || draft) updateYbocsPreview(scale);
 
   document.querySelectorAll('.yb-opt').forEach(el=>{
     el.addEventListener('click', ()=>{
@@ -1516,18 +1939,8 @@ function openYbocs2Modal(p, scale, existingEntry){
     }
     const date = document.getElementById('scale-date').value;
     const result = computeYbocsResult(scale, pendingYbocs, date);
-    scaleData[p.id] = scaleData[p.id]||[];
-    if(existingEntry){
-      result.id = existingEntry.id;
-      const i = scaleData[p.id].findIndex(x=>x.id===existingEntry.id);
-      if(i>-1) scaleData[p.id][i] = result; else scaleData[p.id].push(result);
-    } else {
-      scaleData[p.id].push(result);
-    }
-    await storageSet('scales_'+p.id, scaleData[p.id]);
-    closeModal();
-    renderSidebar();
-    renderScalesTab(p);
+    if(!date){toast('Vui lòng chọn ngày đánh giá.');return;}
+    if(!await finishQuestionnaire(p,result,existingEntry)) return;
     toast(existingEntry ? 'Đã lưu thay đổi '+scale.name : 'Đã lưu kết quả '+scale.name);
   });
 }
@@ -1535,7 +1948,8 @@ function openYbocs2Modal(p, scale, existingEntry){
 /* ---------- Xem chi tiết kết quả đã lưu ---------- */
 function openScaleResultModal(p, entry){
   const scale = SCALES[entry.scaleKey];
-  const body = entry.scaleKey==='ybocs2' ? buildYbocsResultBody(p, scale, entry)
+  const body = entry.scaleKey===MED_KEY ? buildMedResultBody(p,entry)
+    : entry.scaleKey==='ybocs2' ? buildYbocsResultBody(p, scale, entry)
     : entry.scaleKey==='caars' ? buildCaarsResultBody(p, scale, entry)
     : buildScaleResultBody(p, scale, entry);
   openModal(body, true);
@@ -1997,6 +2411,7 @@ function openAddPatientModal(existing){
     }
     await storageSet('patients_v1', patients);
     activePatientId = data.id;
+    await loadPatientExtras(data.id);
     document.getElementById('app').classList.add('viewing-patient');
     closeModal();
     renderSidebar();
@@ -2012,7 +2427,10 @@ async function cleanEmptyPatients(){
   for(const p of patients){
     const tl = (await storageGet('timeline_'+p.id)) || [];
     const sc = (await storageGet('scales_'+p.id)) || [];
-    if(tl.length===0 && sc.length===0) emptyList.push(p);
+    if(tl.length===0 && sc.length===0){
+      try{await readDrafts(p.id);}catch(e){toast('Chưa đọc được bản nháp. Đã dừng dọn hồ sơ.');return;}
+      if(!Object.keys(draftsByPatient.get(p.id)).length) emptyList.push(p);
+    }
   }
   if(!emptyList.length){ alert('Không có bệnh nhân nào trống dữ liệu tiến trình điều trị và thang đo.'); return; }
   const preview = emptyList.slice(0,30).map(p=>p.name).join('\n') + (emptyList.length>30 ? `\n… và ${emptyList.length-30} bệnh nhân khác` : '');
@@ -2028,6 +2446,8 @@ async function cleanEmptyPatients(){
 }
 async function deletePatient(pid){
   if(!confirm('Xóa bệnh nhân này? Toàn bộ tiến trình điều trị và thang đo sẽ bị xóa theo.')) return;
+  await storageSet(draftStoreKey(pid),{});
+  draftsByPatient.delete(pid);
   patients = patients.filter(p=>p.id!==pid);
   await storageSet('patients_v1', patients);
   activePatientId = null;
@@ -2045,9 +2465,9 @@ function openModal(innerHtml, fullscreen){
   overlay.id = 'modal-overlay';
   overlay.innerHTML = `<div class="modal${fullscreen ? ' modal-fullscreen' : ''}">${innerHtml}</div>`;
   document.body.appendChild(overlay);
-  overlay.addEventListener('click', (e)=>{ if(e.target===overlay) closeModal(); });
-  document.body.addEventListener('click', escCancelHandler = (e)=>{
-    if(e.target && e.target.id==='modal-cancel') closeModal();
+  overlay.addEventListener('click',e=>{
+    if(e.target===overlay && !fullscreen) closeModal();
+    if(e.target.id==='modal-cancel' && !overlay.finishQuestionnaire) closeModal();
   });
 }
 function closeModal(){
@@ -2087,13 +2507,14 @@ async function deriveBackupKey(password,salt){
 }
 async function collectAllData(){
   const p=(await storageGet('patients_v1'))||[];
-  const t={}; const s={};
+  const t={}; const s={}; const drafts={};
   for(const patient of p){
     const pid=patient.id;
     const tv=await storageGet('timeline_'+pid); if(tv?.length) t[pid]=tv;
     const sv=await storageGet('scales_'+pid); if(sv?.length) s[pid]=sv;
+    const ds=await storageGet(draftStoreKey(pid)); if(ds && Object.keys(ds).length) drafts[pid]=ds;
   }
-  return {format:'PsychiatryOfflineBackup',version:1,createdAt:new Date().toISOString(),patients:p,timelines:t,scales:s};
+  return {format:'PsychiatryOfflineBackup',version:1,createdAt:new Date().toISOString(),patients:p,timelines:t,scales:s,drafts};
 }
 function downloadBlob(blob,filename){
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=filename;
@@ -2131,6 +2552,7 @@ async function restoreEncryptedFile(file){
     await storageSet('patients_v1',data.patients||[]);
     for(const [pid,arr] of Object.entries(data.timelines||{})) await storageSet('timeline_'+pid,arr);
     for(const [pid,arr] of Object.entries(data.scales||{})) await storageSet('scales_'+pid,arr);
+    for(const [pid,records] of Object.entries(data.drafts||{})) await storageSet(draftStoreKey(pid),records);
     alert('Khôi phục thành công. App sẽ tải lại.'); location.reload();
   }catch(e){ console.error(e); alert('Không giải mã được. Kiểm tra lại mật khẩu hoặc file backup.'); }
 }
